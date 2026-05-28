@@ -6,7 +6,7 @@ from supabase import create_client, Client
 from playwright.sync_api import sync_playwright
 
 # --- 1. PASTE YOUR KEYS HERE ---
-SUPABASE_URL = "https://fcjfdgscufnunhqcacij.supabase.co/rest/v1/"
+SUPABASE_URL = "https://fcjfdgscufnunhqcacij.supabase.co"
 SUPABASE_KEY = "sb_publishable_0P6_lFChZWjTtlV6Xg39Ig_MncvB4sZ"
 TELEGRAM_TOKEN = "8600762494:AAEhHr4VQpAwPUKzTfi0_RwBx0u_ypisma8"
 TELEGRAM_CHAT_ID = "7416031746"
