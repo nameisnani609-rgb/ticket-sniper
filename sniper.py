@@ -27,7 +27,7 @@ def send_telegram_alert(message):
 def get_active_movies():
     """Fetches all movies from Supabase where monitoring_active is True"""
     try:
-        response = supabase.table("Movies").select("title, bms_url").eq("monitoring_active", True).execute()
+        response = supabase.table("movies").select("title, bms_url").eq("monitoring_active", True).execute()
         return response.data
     except Exception as e:
         print(f"Database error: {e}")
@@ -65,7 +65,7 @@ def run_sniper_loop():
                         send_telegram_alert(f"🚨 {title} TICKETS ARE LIVE! Book here: {target_url}")
                         
                         # Automatically turn off monitoring in the database so it doesn't spam you
-                        supabase.table("Movies").update({"monitoring_active": False}).eq("bms_url", target_url).execute()
+                        supabase.table("movies").update({"monitoring_active": False}).eq("bms_url", target_url).execute()
                         print(f"Disabled monitoring for {title} in database.")
                     else:
                         print(f"Not live yet for {title}.")
