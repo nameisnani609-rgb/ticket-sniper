@@ -14,10 +14,9 @@ TELEGRAM_CHAT_ID = "7416031746"
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 app = Flask(__name__)
 
-# This is the webpage UptimeRobot will ping to keep the script awake
 @app.route('/')
 def keep_alive():
-    return "🟢 Ticket Sniper is Awake and Hunting!"
+    return "🟢 Ticket Sniper is Awake and Hunting Database Targets!"
 
 def send_telegram_alert(message):
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
@@ -25,44 +24,60 @@ def send_telegram_alert(message):
     requests.post(url, json=payload)
     print("🚨 Telegram Alert Sent!")
 
+def get_active_movies():
+    """Fetches all movies from Supabase where monitoring_active is True"""
+    try:
+        response = supabase.table("Movies").select("title, bms_url").eq("monitoring_active", True).execute()
+        return response.data
+    except Exception as e:
+        print(f"Database error: {e}")
+        return []
+
 # --- 3. THE CONTINUOUS LOOP ---
 def run_sniper_loop():
-    print("Starting the continuous monitor loop...")
+    print("Starting the database-driven monitor loop...")
     
-    # We open Playwright once and keep it open in the background
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
         
-        target_url = "https://in.bookmyshow.com/explore/movies" # Change to a specific movie URL to test
-        
         while True:
-            try:
-                print(f"[{time.strftime('%H:%M:%S')}] Checking {target_url}...")
-                page.goto(target_url, timeout=60000)
-                time.sleep(5) 
-                
-                book_button = page.locator("text=Book Tickets").first
-                
-                if book_button.is_visible():
-                    print("🎟️ TICKETS ARE LIVE!")
-                    send_telegram_alert(f"🚨 TICKETS ARE LIVE! Book here: {target_url}")
-                    # Sleep for a long time after finding it so it doesn't spam your phone
-                    time.sleep(3600) 
-                else:
-                    print("Not live yet. Sleeping for 2 minutes...")
-                    
-            except Exception as e:
-                print(f"Error during check: {e}")
+            # 1. Pull the fresh list of targets from your database
+            active_targets = get_active_movies()
             
-            # Wait 120 seconds (2 minutes) before checking again
+            if not active_targets:
+                print(f"[{time.strftime('%H:%M:%S')}] No active movies in database. Sleeping...")
+            
+            # 2. Loop through every active movie and check it
+            for movie in active_targets:
+                title = movie.get("title")
+                target_url = movie.get("bms_url")
+                
+                try:
+                    print(f"[{time.strftime('%H:%M:%S')}] Checking {title} at {target_url}...")
+                    page.goto(target_url, timeout=60000)
+                    time.sleep(5) 
+                    
+                    book_button = page.locator("text=Book Tickets").first
+                    
+                    if book_button.is_visible():
+                        print(f"🎟️ {title} TICKETS ARE LIVE!")
+                        send_telegram_alert(f"🚨 {title} TICKETS ARE LIVE! Book here: {target_url}")
+                        
+                        # Automatically turn off monitoring in the database so it doesn't spam you
+                        supabase.table("Movies").update({"monitoring_active": False}).eq("bms_url", target_url).execute()
+                        print(f"Disabled monitoring for {title} in database.")
+                    else:
+                        print(f"Not live yet for {title}.")
+                        
+                except Exception as e:
+                    print(f"Error during check for {title}: {e}")
+            
+            # Wait 120 seconds before checking the database and URLs again
             time.sleep(120)
 
 # --- 4. START EVERYTHING ---
 if __name__ == "__main__":
-    # 1. Start the scraping loop in a background thread
     monitor_thread = threading.Thread(target=run_sniper_loop, daemon=True)
     monitor_thread.start()
-    
-    # 2. Start the web server on the main thread (Port 10000 is standard for Render)
     app.run(host='0.0.0.0', port=10000)
